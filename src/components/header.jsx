@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import logo from '../assets/logo.png';
+import ChatWidget from './ChatWidget';
 
 export default function Header({ onPostJobClick }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -39,12 +40,7 @@ export default function Header({ onPostJobClick }) {
     message: '',
   });
   
-  const [chatMessages, setChatMessages] = useState([
-    { from: 'bot', text: '👋 Hi! How can we help you today?' },
-    { from: 'bot', text: 'You can ask about hiring, pricing, or demos.' },
-  ]);
-  const [chatInput, setChatInput] = useState('');
-  const [botTyping, setBotTyping] = useState(false);
+  // Chat state now lives inside <ChatWidget /> (self-contained).
   const navigate = useNavigate();
 
   const readUser = () => {
@@ -809,118 +805,7 @@ export default function Header({ onPostJobClick }) {
 )}
 
 
-{showChatBot && (
-  <div className="modal-overlay">
-    <div className="modal-box" style={{ maxWidth: 420 }}>
-      <div className="modal-header">
-        <div className="brand-circle">M</div>
-        <div>
-          <h2 className="modal-title">MMTI Assistant</h2>
-          <p className="modal-subtitle">
-            We’re here to help you
-          </p>
-        </div>
-        <button
-          className="modal-close"
-          onClick={() => setShowChatBot(false)}
-        >
-          ✕
-        </button>
-      </div>
-
-      <div
-        style={{
-          maxHeight: 260,
-          overflowY: 'auto',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 8,
-          marginBottom: 10,
-        }}
-      >
-        {chatMessages.map((m, i) => (
-          <div
-            key={i}
-            style={{
-              alignSelf: m.from === 'bot' ? 'flex-start' : 'flex-end',
-              background:
-                m.from === 'bot'
-                  ? '#f3f4f6'
-                  : 'linear-gradient(135deg,#0a66c2,#004182)',
-              color: m.from === 'bot' ? '#111' : '#fff',
-              padding: '10px 12px',
-              borderRadius: 14,
-              maxWidth: '80%',
-              fontSize: 14,
-            }}
-          >
-            {m.text}
-          </div>
-        ))}
-
-        {botTyping && (
-          <div
-            style={{
-              background: '#f3f4f6',
-              padding: '8px 12px',
-              borderRadius: 14,
-              fontSize: 13,
-            }}
-          >
-            MMTI is typing…
-          </div>
-        )}
-      </div>
-
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!chatInput.trim()) return;
-
-          setChatMessages((m) => [...m, { from: 'user', text: chatInput }]);
-          setChatInput('');
-          setBotTyping(true);
-
-          setTimeout(() => {
-            setChatMessages((m) => [
-              ...m,
-              {
-                from: 'bot',
-                text:
-                  'Got it 👍 For instant support, you can also reach us on WhatsApp below.',
-              },
-            ]);
-            setBotTyping(false);
-          }, 900);
-        }}
-        style={{ display: 'flex', gap: 6 }}
-      >
-        <input
-          value={chatInput}
-          onChange={(e) => setChatInput(e.target.value)}
-          placeholder="Type your message…"
-          style={{
-            flex: 1,
-            border: '1px solid #e5e7eb',
-            borderRadius: 10,
-            padding: '10px 12px',
-          }}
-        />
-        <button className="btn-primary">Send</button>
-      </form>
-
-      <a
-        href="https://wa.me/919516422456?text=Hello%20I%20need%20help"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="btn-secondary wfull"
-        style={{ marginTop: 8, textAlign: 'center' }}
-      >
-        Continue on WhatsApp
-      </a>
-    </div>
-  </div>
-)}
+<ChatWidget open={showChatBot} onClose={() => setShowChatBot(false)} />
 
 
 

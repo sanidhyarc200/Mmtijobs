@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import FloatingResumeCTA from "../components/FloatingResumeCTA";
+import ChatWidget from "../components/ChatWidget";
 
 import { useNavigate } from 'react-router-dom';
 
@@ -69,12 +70,7 @@ export default function LandingPage() {
     message: '',
   });
 
-  const [chatMessages, setChatMessages] = useState([
-    { from: 'bot', text: '👋 Hi! How can we help you today?' },
-    { from: 'bot', text: 'Ask about hiring, pricing, or demos.' },
-  ]);
-  const [chatInput, setChatInput] = useState('');
-  const [botTyping, setBotTyping] = useState(false);
+  // Chat state now lives inside <ChatWidget /> (self-contained).
 
 
   // compute "isRecruiter" fast
@@ -1063,61 +1059,7 @@ export default function LandingPage() {
   </div>
 )}
 
-{showChatBot && (
-  <div className="modal-overlay">
-    <div className="modal-box" style={{ maxWidth: 420 }}>
-      <div className="modal-header">
-        <div className="brand-circle">M</div>
-        <div>
-          <h2 className="modal-title">MMTI Assistant</h2>
-          <p className="modal-subtitle">We’re here to help</p>
-        </div>
-        <button className="modal-close" onClick={() => setShowChatBot(false)}>✕</button>
-      </div>
-
-      <div style={{ maxHeight: 260, overflowY: 'auto', marginBottom: 10 }}>
-        {chatMessages.map((m, i) => (
-          <div key={i} style={{
-            alignSelf: m.from === 'bot' ? 'flex-start' : 'flex-end',
-            background: m.from === 'bot' ? '#f3f4f6' : '#0a66c2',
-            color: m.from === 'bot' ? '#111' : '#fff',
-            padding: '10px 12px',
-            borderRadius: 14,
-            marginBottom: 6,
-            maxWidth: '80%',
-          }}>
-            {m.text}
-          </div>
-        ))}
-      </div>
-
-      <form onSubmit={(e) => {
-        e.preventDefault();
-        if (!chatInput.trim()) return;
-        setChatMessages(m => [...m, { from: 'user', text: chatInput }]);
-        setChatInput('');
-      }} style={{ display: 'flex', gap: 6 }}>
-        <input
-          value={chatInput}
-          onChange={(e) => setChatInput(e.target.value)}
-          placeholder="Type your message…"
-          style={{ flex: 1, padding: 10, borderRadius: 8, border: '1px solid #e5e7eb' }}
-        />
-        <button className="btn-primary">Send</button>
-      </form>
-
-      <a
-        href="https://wa.me/919516422456?text=Hello%20I%20need%20help"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="btn-secondary wfull"
-        style={{ marginTop: 8 }}
-      >
-        Continue on WhatsApp
-      </a>
-    </div>
-  </div>
-)}
+<ChatWidget open={showChatBot} onClose={() => setShowChatBot(false)} />
 
 
       <FloatingResumeCTA />
