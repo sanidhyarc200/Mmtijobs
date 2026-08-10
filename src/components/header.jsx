@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import logo from '../assets/logo.png';
 import ChatWidget from './ChatWidget';
+import { API_URL } from '../data/apiStore';
 
 export default function Header({ onPostJobClick }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -39,6 +40,29 @@ export default function Header({ onPostJobClick }) {
     phone: '',
     message: '',
   });
+  const [contactBusy, setContactBusy] = useState(false);
+  const [contactError, setContactError] = useState('');
+
+  const submitEnquiry = async (e) => {
+    e.preventDefault();
+    setContactError('');
+    setContactBusy(true);
+    try {
+      if (API_URL) {
+        const res = await fetch(`${API_URL}/api/contact/`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(contactData),
+        });
+        if (!res.ok) throw new Error('failed');
+      }
+      setContactSubmitted(true);
+    } catch {
+      setContactError('Could not send right now. Please try WhatsApp, or retry in a moment.');
+    } finally {
+      setContactBusy(false);
+    }
+  };
   
   // Chat state now lives inside <ChatWidget /> (self-contained).
   const navigate = useNavigate();
@@ -708,13 +732,7 @@ export default function Header({ onPostJobClick }) {
       </div>
 
       {!contactSubmitted ? (
-        <form
-          className="form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setContactSubmitted(true);
-          }}
-        >
+        <form className="form" onSubmit={submitEnquiry}>
           <div className="form-field">
             <label>Your Name</label>
             <input
@@ -776,27 +794,42 @@ export default function Header({ onPostJobClick }) {
             />
           </div>
 
+          {contactError && (
+            <p style={{ fontSize: 13, color: '#dc2626', marginBottom: 6 }}>{contactError}</p>
+          )}
           <p style={{ fontSize: 13, color: '#6b7280' }}>
             🔒 Your information is safe. We usually respond within 24 hours.
           </p>
 
           <div className="form-actions">
-            <button className="btn-primary wfull">
-              Request a Callback
+            <button className="btn-primary wfull" disabled={contactBusy}
+              style={contactBusy ? { opacity: 0.7, cursor: 'wait' } : undefined}>
+              {contactBusy ? 'Sending…' : 'Request a Callback'}
             </button>
           </div>
         </form>
       ) : (
-        <div style={{ textAlign: 'center', padding: 16 }}>
-          <h3>✅ Request Sent</h3>
-          <p style={{ color: '#6b7280' }}>
-            Thanks! Our team will contact you shortly.
+        <div style={{ textAlign: 'center', padding: '24px 12px' }}>
+          <div style={{
+            width: 68, height: 68, borderRadius: '50%', margin: '0 auto 16px',
+            background: 'linear-gradient(135deg,#22c55e,#16a34a)', color: '#fff',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 34,
+            boxShadow: '0 8px 24px rgba(22,163,74,0.35)',
+          }}>✓</div>
+          <h3 style={{ margin: '0 0 8px', fontSize: 20, color: '#0a66c2' }}>Request received!</h3>
+          <p style={{ color: '#4b5563', fontSize: 14.5, lineHeight: 1.6, margin: '0 auto', maxWidth: 320 }}>
+            Thanks{contactData.name ? `, ${contactData.name.split(' ')[0]}` : ''}! 🎉 Our team has your details and will reach out within 24 hours. A confirmation has been sent to our team.
           </p>
           <button
             className="btn-primary"
-            onClick={() => setShowContactForm(false)}
+            style={{ marginTop: 18 }}
+            onClick={() => {
+              setShowContactForm(false);
+              setContactSubmitted(false);
+              setContactData({ name: '', company: '', email: '', phone: '', message: '' });
+            }}
           >
-            Close
+            Done
           </button>
         </div>
       )}

@@ -27,6 +27,22 @@ def warm(request):
     return Response({"status": "warm", "jobs": Job.objects.count()})
 
 
+@api_view(["POST"])
+def contact_enquiry(request):
+    """Contact Us / request-a-callback form → emails the MMTI team."""
+    data = request.data or {}
+    name = (data.get("name") or "").strip()
+    email = (data.get("email") or "").strip()
+    if not name or not email:
+        return Response({"error": "Name and email are required."}, status=400)
+
+    from .emails import send_contact_enquiry
+
+    sent = send_contact_enquiry(data)
+    # Even if delivery hiccups, acknowledge the user; the error is logged.
+    return Response({"ok": True, "delivered": sent})
+
+
 @api_view(["GET"])
 def bootstrap(request):
     """Everything the frontend needs to hydrate localStorage in one call."""

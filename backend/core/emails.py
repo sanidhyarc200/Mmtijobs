@@ -248,3 +248,57 @@ def notify_admin_new_company(name, email, contact, city=""):
         f"{SITE_URL}/admin-dashboard",
     )
     return _send(subject, ADMIN_NOTIFY_EMAIL, text, html)
+
+
+# ---------------------------------------------------------------------------
+# Contact / callback enquiry (Contact Us form)
+# ---------------------------------------------------------------------------
+
+# Where enquiries are delivered — comma-separated env override, else these two.
+ENQUIRY_RECIPIENTS = [
+    e.strip()
+    for e in os.environ.get(
+        "ENQUIRY_RECIPIENTS", "mmtijobs@gmail.com, paracammando123@gmail.com"
+    ).split(",")
+    if e.strip()
+]
+
+
+def send_contact_enquiry(data):
+    """Email the MMTI team when someone submits the Contact Us / callback form."""
+    name = (data.get("name") or "").strip() or "—"
+    company = (data.get("company") or "").strip() or "—"
+    email = (data.get("email") or "").strip() or "—"
+    phone = (data.get("phone") or "").strip() or "—"
+    message = (data.get("message") or "").strip() or "—"
+
+    subject = f"New enquiry from {name}" + (f" ({company})" if company != "—" else "")
+    rows = "".join(
+        f"<tr><td style='padding:9px 14px; color:#6b7280; font-size:14px; white-space:nowrap; vertical-align:top;'>{k}</td>"
+        f"<td style='padding:9px 14px; color:#111827; font-size:14px; font-weight:600;'>{v}</td></tr>"
+        for k, v in [
+            ("Name", name),
+            ("Company", company),
+            ("Email", email),
+            ("Phone", phone),
+            ("Message", message),
+        ]
+    )
+    text = (
+        f"New enquiry via the MMTI Jobs Contact form.\n\n"
+        f"Name: {name}\nCompany: {company}\nEmail: {email}\nPhone: {phone}\n"
+        f"Message: {message}\n\n— MMTI Jobs"
+    )
+    html = _branded_html(
+        "New enquiry received 📨",
+        "Someone just requested a callback through the MMTI Jobs Contact form. "
+        "Reach out to them soon:",
+        f"<table role='presentation' width='100%' style='background:#f8fafc; border-radius:10px; border-collapse:collapse;'>{rows}</table>",
+        "Reply by Email",
+        f"mailto:{email}" if email != "—" else SITE_URL,
+    )
+    ok_any = False
+    for recipient in ENQUIRY_RECIPIENTS:
+        if _send(subject, recipient, text, html):
+            ok_any = True
+    return ok_any
