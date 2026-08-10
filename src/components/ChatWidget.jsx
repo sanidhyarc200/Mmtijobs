@@ -9,107 +9,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-
-const WHATSAPP = 'https://wa.me/919516422456?text=Hello%20I%20need%20help%20from%20MMTI%20Jobs';
-const PHONES = '9993826661 / 9516422456';
-const EMAIL = 'mmtijobs@gmail.com';
-
-// Knowledge base: first entry whose any keyword appears in the message wins.
-const KB = [
-  {
-    keywords: ['apply', 'applying', 'application', 'get a job', 'find job', 'find a job', 'want job', 'need job', 'job chahiye'],
-    reply: "Applying is easy 👇\n1. Create a free candidate profile (2 mins).\n2. Open any job and tap Apply.\nThe company gets your details instantly.",
-    actions: [{ label: 'Browse Jobs', to: '/jobs' }, { label: 'Create Profile', to: '/onboarding' }],
-  },
-  {
-    keywords: ['post a job', 'post job', 'hire', 'hiring', 'recruiter', 'employer', 'need candidate', 'need employee', 'find candidate'],
-    reply: "Hiring with us takes minutes 🚀\nRegister your company, then post a job. Our team reviews and activates it, and you'll see applicants in your dashboard.",
-    actions: [{ label: 'Register Company', to: '/register-company' }, { label: 'Post a Job', to: '/post-job' }],
-  },
-  {
-    keywords: ['register company', 'company account', 'company register', 'sign up company', 'create company'],
-    reply: "You can register your company here — it's free. Once registered you can post jobs and manage applicants.",
-    actions: [{ label: 'Register Company', to: '/register-company' }],
-  },
-  {
-    keywords: ['resume', 'cv', 'biodata', 'resume builder'],
-    reply: "Yes! Build a clean, ATS-friendly resume in minutes with our free Resume Builder — pick a template and export.",
-    actions: [{ label: 'Open Resume Builder', to: '/resume-builder/start' }],
-  },
-  {
-    keywords: ['forgot', 'reset password', 'change password', 'cant login', "can't login", 'password'],
-    reply: "No worries — you can reset your password from the login screen. Click 'Forgot password?', enter your email, and we'll send you a secure reset link.",
-    actions: [{ label: 'Reset Password', to: '/reset-password' }],
-  },
-  {
-    keywords: ['login', 'log in', 'sign in', 'signin'],
-    reply: "Use the Login button at the top. Jobseekers and companies both log in there. Forgot your password? I can help with that too.",
-    actions: [{ label: 'Reset Password', to: '/reset-password' }],
-  },
-  {
-    keywords: ['location', 'bhopal', 'indore', 'where', 'city', 'area'],
-    reply: "Most of our current openings are in Bhopal, with some in Indore. Use the Location filter on the Jobs page to see roles near you.",
-    actions: [{ label: 'Browse Jobs', to: '/jobs' }],
-  },
-  {
-    keywords: ['job', 'jobs', 'vacancy', 'vacancies', 'opening', 'openings', 'work'],
-    reply: "We have live openings across sales, real estate, solar, retail, design and more. Have a look and filter by title, location or experience.",
-    actions: [{ label: 'Browse Jobs', to: '/jobs' }],
-  },
-  {
-    keywords: ['fee', 'fees', 'price', 'pricing', 'cost', 'charge', 'charges', 'paisa', 'free'],
-    reply: "Creating a profile and applying to jobs is completely free for candidates. For employers, reach out and our team will share posting options.",
-    actions: [{ label: 'Talk on WhatsApp', href: WHATSAPP }],
-  },
-  {
-    keywords: ['contact', 'phone', 'call', 'number', 'email', 'reach', 'talk to human', 'human', 'agent', 'support'],
-    reply: `You can reach our team directly:\n📞 ${PHONES}\n✉️ ${EMAIL}\nOr tap below to chat on WhatsApp.`,
-    actions: [{ label: 'Chat on WhatsApp', href: WHATSAPP }],
-  },
-  {
-    keywords: ['time', 'timing', 'hours', 'office hour', 'open', 'kab'],
-    reply: "Our team is available Monday–Saturday, 10:30 AM to 6:00 PM. Drop a message anytime and we'll get back to you.",
-    actions: [{ label: 'WhatsApp Us', href: WHATSAPP }],
-  },
-  {
-    keywords: ['hi', 'hello', 'hey', 'namaste', 'hii', 'helo'],
-    reply: "Hi there! 👋 I'm the MMTI assistant. Ask me about applying for jobs, posting a job, building a resume, or getting in touch.",
-    actions: [],
-  },
-  {
-    keywords: ['thanks', 'thank', 'thankyou', 'thank you', 'ok', 'okay', 'great'],
-    reply: "Happy to help! 😊 Is there anything else you'd like to know?",
-    actions: [],
-  },
-];
-
-const FALLBACK = {
-  reply: "I'm not fully sure about that one, but our team can help you right away. Reach us on WhatsApp or request a callback.",
-  actions: [{ label: 'Chat on WhatsApp', href: WHATSAPP }],
-};
-
-const QUICK_REPLIES = [
-  'How do I apply?',
-  'Post a job',
-  'Build a resume',
-  'Talk to a human',
-];
-
-function matchIntent(text) {
-  const t = ` ${text.toLowerCase()} `;
-  for (const entry of KB) {
-    if (entry.keywords.some((k) => t.includes(k))) return entry;
-  }
-  return FALLBACK;
-}
+import { getReply, WELCOME, WHATSAPP } from './chatBrain';
 
 const now = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 export default function ChatWidget({ open, onClose }) {
   const navigate = useNavigate();
   const [messages, setMessages] = useState([
-    { from: 'bot', text: "👋 Hi! I'm the MMTI assistant. How can I help you today?", time: now() },
+    { from: 'bot', text: WELCOME.reply, time: now() },
   ]);
+  const [chips, setChips] = useState(WELCOME.chips);
   const [input, setInput] = useState('');
   const [typing, setTyping] = useState(false);
   const scrollRef = useRef(null);
@@ -126,14 +35,17 @@ export default function ChatWidget({ open, onClose }) {
     setMessages((m) => [...m, { from: 'user', text: trimmed, time: now() }]);
     setInput('');
     setTyping(true);
-    const intent = matchIntent(trimmed);
+    const res = getReply(trimmed);
+    // Typing time scales a little with reply length, so it feels natural.
+    const delay = Math.min(1200, 450 + res.reply.length * 4);
     setTimeout(() => {
       setTyping(false);
       setMessages((m) => [
         ...m,
-        { from: 'bot', text: intent.reply, actions: intent.actions, time: now() },
+        { from: 'bot', text: res.reply, actions: res.actions, time: now() },
       ]);
-    }, 650);
+      setChips(res.chips && res.chips.length ? res.chips : WELCOME.chips);
+    }, delay);
   };
 
   const runAction = (a) => {
@@ -180,12 +92,14 @@ export default function ChatWidget({ open, onClose }) {
           )}
         </div>
 
-        {/* Quick replies */}
-        <div style={s.quickRow}>
-          {QUICK_REPLIES.map((q) => (
-            <button key={q} style={s.quickChip} onClick={() => respondTo(q)}>{q}</button>
-          ))}
-        </div>
+        {/* Quick replies (context-aware — change with the conversation) */}
+        {chips && chips.length > 0 && (
+          <div style={s.quickRow}>
+            {chips.map((q) => (
+              <button key={q} style={s.quickChip} onClick={() => respondTo(q)}>{q}</button>
+            ))}
+          </div>
+        )}
 
         {/* Input */}
         <form style={s.inputRow} onSubmit={(e) => { e.preventDefault(); respondTo(input); }}>
