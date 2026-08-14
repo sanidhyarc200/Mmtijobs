@@ -105,6 +105,29 @@ function getUserById(id) {
   return users.find((u) => u.id === id || u.userId === id) || null;
 }
 
+// Resolve an application's applicant: prefer the full user record, else fall
+// back to the applicant snapshot stored on the application itself, so details
+// always show (fixes "applied but no details" and cross-device lookups).
+function resolveApplicant(app, users) {
+  const found = users.find(
+    (u) =>
+      String(u.id) === String(app.userId) ||
+      String(u.userId) === String(app.userId) ||
+      String(u.v2Id) === String(app.userId)
+  );
+  if (found) return found;
+  if (app.applicantName || app.applicantEmail) {
+    return {
+      firstName: app.applicantName || "",
+      name: app.applicantName || "",
+      email: app.applicantEmail || "",
+      contact: app.applicantContact || "",
+      ...(app.applicantProfile || {}),
+    };
+  }
+  return null;
+}
+
 function Card({ title, value, sub }) {
   return (
     <div className="analytics-card card">
@@ -498,15 +521,11 @@ export default function AdminDashboard() {
 
     const map = {};
     for (const job of companyJobs) {
-      const jobApps = apps.filter((a) => a.jobId === job.id);
-      map[job.id] = jobApps.map((a) => {
-        const user =
-          users.find((u) => u.id === a.userId || u.userId === a.userId) || null;
-        return {
-          application: a,
-          user,
-        };
-      });
+      const jobApps = apps.filter((a) => String(a.jobId) === String(job.id));
+      map[job.id] = jobApps.map((a) => ({
+        application: a,
+        user: resolveApplicant(a, users),
+      }));
     }
 
     setViewCompany({
@@ -522,11 +541,10 @@ export default function AdminDashboard() {
     const users = getStudents();
 
     const applicants = apps
-      .filter((a) => a.jobId === job.id)
+      .filter((a) => String(a.jobId) === String(job.id))
       .map((a) => ({
         application: a,
-        user:
-          users.find((u) => u.id === a.userId || u.userId === a.userId) || null,
+        user: resolveApplicant(a, users),
       }));
 
     setViewJob({

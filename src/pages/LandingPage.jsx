@@ -236,6 +236,16 @@ export default function LandingPage() {
       userId: user.id,
       jobTitle: job.title,
       company: job.company || 'Unknown Company',
+      // Applicant snapshot so details always show (see JobsPage).
+      applicantName: `${user.firstName || ''} ${user.middleName || ''} ${user.lastName || ''}`.trim() || user.name || user.email,
+      applicantEmail: user.email || '',
+      applicantContact: user.contact || '',
+      applicantProfile: {
+        degree: user.degree, passout: user.passout, experience: user.experience,
+        skills: user.skills, techstack: user.techstack, location: user.location,
+        currentSalary: user.currentSalary, lastSalary: user.lastSalary,
+        noticePeriod: user.noticePeriod, description: user.description,
+      },
       appliedDate: new Date().toISOString(),
       status: 'Applied',
     };

@@ -219,6 +219,17 @@ export default function JobsPage() {
       userId: me.id,
       jobTitle: job.title,
       company: job.company || 'Unknown Company',
+      // Applicant snapshot — so companies/admin always see details even if
+      // the user record can't be looked up later (cross-device, id mismatch).
+      applicantName: `${me.firstName || ''} ${me.middleName || ''} ${me.lastName || ''}`.trim() || me.name || me.email,
+      applicantEmail: me.email || '',
+      applicantContact: me.contact || '',
+      applicantProfile: {
+        degree: me.degree, passout: me.passout, experience: me.experience,
+        skills: me.skills, techstack: me.techstack, location: me.location,
+        currentSalary: me.currentSalary, lastSalary: me.lastSalary,
+        noticePeriod: me.noticePeriod, description: me.description,
+      },
       appliedDate: new Date().toISOString(),
       status: 'Applied',
     };

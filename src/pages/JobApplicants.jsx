@@ -11,19 +11,34 @@ export default function JobApplicants() {
   const [selected, setSelected] = useState(null);
 
   useEffect(() => {
-    // Load job
+    // Load job (loose id match — ids may be numbers or strings like "v2-5")
     const jobs = JSON.parse(localStorage.getItem("jobs")) || [];
-    setJob(jobs.find((j) => j.id === parseInt(jobId)));
+    setJob(jobs.find((j) => String(j.id) === String(jobId)) || null);
 
     // Load applicants
     const apps = JSON.parse(localStorage.getItem("jobApplications")) || [];
     const users = JSON.parse(localStorage.getItem("users")) || [];
 
     const matched = apps
-      .filter((a) => a.jobId === parseInt(jobId))
+      .filter((a) => String(a.jobId) === String(jobId))
       .map((a) => {
-        const user = users.find((u) => u.id === a.userId);
-        return { ...a, user };
+        // Try to find the full user record; fall back to the applicant
+        // snapshot stored on the application itself so details always show.
+        const user =
+          users.find(
+            (u) =>
+              String(u.id) === String(a.userId) ||
+              String(u.v2Id) === String(a.userId)
+          ) || null;
+        const resolved =
+          user || {
+            firstName: a.applicantName || "",
+            name: a.applicantName || "",
+            email: a.applicantEmail || "",
+            contact: a.applicantContact || "",
+            ...(a.applicantProfile || {}),
+          };
+        return { ...a, user: resolved };
       });
 
     setApplicants(matched);
@@ -65,7 +80,8 @@ export default function JobApplicants() {
             applicants.map((a, i) => {
               const u = a.user || {};
               const fullName =
-                `${u.firstName || ""} ${u.middleName || ""} ${u.lastName || ""}`.trim() || u.email;
+                `${u.firstName || ""} ${u.middleName || ""} ${u.lastName || ""}`.trim() ||
+                u.name || u.email || a.applicantName || "Applicant";
               return (
                 <div
                   key={i}
