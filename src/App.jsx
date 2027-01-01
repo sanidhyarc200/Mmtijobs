@@ -1,5 +1,5 @@
 // src/App.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { seedOnce } from './data/seedData';
 import { initApiStore } from './data/apiStore';
 import {
@@ -11,28 +11,49 @@ import {
 } from 'react-router-dom';
 
 import Header from './components/header';
+// The two most common entry pages load eagerly (no flash on first paint);
+// every other route is split into its own chunk and fetched on demand.
 import JobsPage from './pages/JobsPage';
 import LandingPage from './pages/LandingPage';
-import MaintenancePage from './pages/Maintenance';
-import RegisterCompany from './pages/RegisterCompany';
-import AboutPage from './pages/AboutPage';
-import PostJob from './pages/PostJob';
-import UserOnboarding from './pages/UserOnboarding';
-import MapPage from './pages/Mappage';
-import Dashboard from './pages/Dasboard';
-import CompanyDashboard from './pages/CompanyDashboard';
-import JobApplicants from './pages/JobApplicants';
-import EditProfile from './pages/EditProfile';
-import AdminDashboard from './pages/AdminDashboard';
-import ResumeBuilder from './pages/ResumeBilder';
-import HRDashboard from './pages/HRDashboard';
-import HRRecruiterDashboard from './pages/HRRecruiterDashboard';
-import AdminLogin from './pages/auth/AdminLogin';
-import ResetPassword from './pages/ResetPassword';
-import HRManagerLogin from './pages/auth/HRManagerLogin';
-import HRLogin from './pages/auth/HRLogin';
-import HRRecruiterLogin from './pages/auth/HRRecruiterLogin'; 
-import HRManagerDashboard from './pages/HRManagerDashboard';
+
+// After a new deploy, an open tab may request chunk files that no longer
+// exist. Reload once to pick up the fresh build instead of showing a crash.
+function lazyPage(loader) {
+  return lazy(() =>
+    loader().catch((err) => {
+      const KEY = 'chunkReloadedAt';
+      let last = 0;
+      try { last = Number(sessionStorage.getItem(KEY)) || 0; } catch { /* storage blocked */ }
+      if (Date.now() - last > 10000) {
+        try { sessionStorage.setItem(KEY, String(Date.now())); } catch { /* storage blocked */ }
+        window.location.reload();
+        return new Promise(() => {}); // keep Suspense pending until reload
+      }
+      throw err;
+    })
+  );
+}
+
+const MaintenancePage = lazyPage(() => import('./pages/Maintenance'));
+const RegisterCompany = lazyPage(() => import('./pages/RegisterCompany'));
+const AboutPage = lazyPage(() => import('./pages/AboutPage'));
+const PostJob = lazyPage(() => import('./pages/PostJob'));
+const UserOnboarding = lazyPage(() => import('./pages/UserOnboarding'));
+const MapPage = lazyPage(() => import('./pages/Mappage'));
+const Dashboard = lazyPage(() => import('./pages/Dasboard'));
+const CompanyDashboard = lazyPage(() => import('./pages/CompanyDashboard'));
+const JobApplicants = lazyPage(() => import('./pages/JobApplicants'));
+const EditProfile = lazyPage(() => import('./pages/EditProfile'));
+const AdminDashboard = lazyPage(() => import('./pages/AdminDashboard'));
+const ResumeBuilder = lazyPage(() => import('./pages/ResumeBilder'));
+const HRDashboard = lazyPage(() => import('./pages/HRDashboard'));
+const HRRecruiterDashboard = lazyPage(() => import('./pages/HRRecruiterDashboard'));
+const AdminLogin = lazyPage(() => import('./pages/auth/AdminLogin'));
+const ResetPassword = lazyPage(() => import('./pages/ResetPassword'));
+const HRManagerLogin = lazyPage(() => import('./pages/auth/HRManagerLogin'));
+const HRLogin = lazyPage(() => import('./pages/auth/HRLogin'));
+const HRRecruiterLogin = lazyPage(() => import('./pages/auth/HRRecruiterLogin'));
+const HRManagerDashboard = lazyPage(() => import('./pages/HRManagerDashboard'));
 
 /* ------------------------------------------------------------------ */
 /* -------------------------- Layout Wrapper ------------------------- */
@@ -357,6 +378,7 @@ export default function App() {
   return (
     <Router>
       <Layout onPostJobClick={() => setShowPostJobModal(true)}>
+        <Suspense fallback={null}>
         <Routes>
           <Route path="/" element={<LandingPage onPostJobClick={() => setShowPostJobModal(true)} />} />
           <Route path="/jobs" element={<JobsPage />} />
@@ -381,6 +403,7 @@ export default function App() {
           <Route path="/auth/hr" element={<HRLogin />} />
           <Route path="/auth/hr-recruiter" element={<HRRecruiterLogin />} />
         </Routes>
+        </Suspense>
 
         {showPostJobModal && (
           <PostJobModal onClose={() => setShowPostJobModal(false)} />

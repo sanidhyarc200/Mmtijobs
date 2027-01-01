@@ -11,6 +11,7 @@ router.register("applications", views.ApplicationViewSet)
 
 urlpatterns = [
     path("health/", views.health),
+    path("ready/", views.ready),
     path("warm/", views.warm),
     path("contact/", views.contact_enquiry),
     path("bootstrap/", views.bootstrap),

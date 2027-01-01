@@ -15,8 +15,6 @@ const defaultTitles = [
   "Customer Service/Sales Representative", "Sales Use Tax Accountant"
 ];
 
-// Only real jobs are shown — no filler/demo listings.
-const fallbackJobs = [];
 
 /* ----------------------
   Component
@@ -52,8 +50,6 @@ export default function JobsPage() {
   const [appliedSet, setAppliedSet] = useState(() => new Set());
   const [hydrated, setHydrated] = useState(false);
 
-  // refs for escape hook
-  const escapePairsRef = useRef([]);
 
   /* ----------------------
      Data loading and events

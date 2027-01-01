@@ -364,7 +364,7 @@ function EditProfileModal({ user, onClose, onSave }) {
                   boxShadow: "0 6px 12px rgba(0,0,0,0.15)",
                 }}
               >
-                <img
+                <img loading="lazy" decoding="async"
                   src={preview}
                   style={{
                     width: "100%",

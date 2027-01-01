@@ -100,11 +100,6 @@ function getApplications() {
   return Array.isArray(arr) ? arr : [];
 }
 
-function getUserById(id) {
-  const users = getStudents();
-  return users.find((u) => u.id === id || u.userId === id) || null;
-}
-
 // Resolve an application's applicant: prefer the full user record, else fall
 // back to the applicant snapshot stored on the application itself, so details
 // always show (fixes "applied but no details" and cross-device lookups).
@@ -167,7 +162,7 @@ export default function AdminDashboard() {
       navigate('/');
     }
   }, []);
-  const [currentUser, setCurrentUser] = useState(null);
+  const [, setCurrentUser] = useState(null);
 
   const [companies, setCompanies] = useState([]);
   const [students, setStudents] = useState([]);
@@ -242,11 +237,6 @@ export default function AdminDashboard() {
     applicants: [],
   });
 
-  const [viewStudent, setViewStudent] = useState({
-    open: false,
-    student: null,
-    applications: [],
-  });
 
   useEffect(() => {
     const user = readJSON("currentUser", null);
@@ -553,35 +543,6 @@ export default function AdminDashboard() {
       applicants,
     });
   }
-
-  function openStudentView(student) {
-    const apps = getApplications();
-    const jobsList = getJobs();
-  
-    const studentApps = apps
-      .filter(
-        (a) => a.userId === student.id || a.userId === student.userId
-      )
-      .map((a) => ({
-        application: a,
-        job: jobsList.find((j) => j.id === a.jobId),
-      }));
-  
-    setViewStudent({
-      open: true,
-      student,
-      applications: studentApps,
-    });
-  }
-  
-  function closeStudentView() {
-    setViewStudent({
-      open: false,
-      student: null,
-      applications: [],
-    });
-  }
-  
 
   function closeJobView() {
     setViewJob({
@@ -1198,7 +1159,7 @@ export default function AdminDashboard() {
                   }}
                 >
                   {viewCompany.company?.profilePic ? (
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={viewCompany.company.profilePic}
                       alt="profile"
                       style={{ width: "100%", height: "100%", objectFit: "cover" }}
@@ -1539,7 +1500,7 @@ export default function AdminDashboard() {
 
                   {editModal.item.profilePic && (
                     <div>
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={editModal.item.profilePic}
                         alt="preview"
                         style={{ width: 72, height: 72, borderRadius: "50%", marginTop: 6, objectFit: "cover", border: "2px solid #ddd" }}

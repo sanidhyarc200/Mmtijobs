@@ -8,7 +8,12 @@ from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
 from rest_framework import status as http
-from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.decorators import (
+    api_view,
+    authentication_classes,
+    permission_classes,
+    throttle_scope,
+)
 from rest_framework.response import Response
 
 from .auth import (
@@ -68,6 +73,7 @@ def _issue_session(account, impersonated_by=None):
 # ---------------------------------------------------------------------------
 
 @api_view(["POST"])
+@throttle_scope("signup")
 def register(request):
     """Applicant signup (the onboarding form)."""
     data = request.data or {}
@@ -112,6 +118,7 @@ def register(request):
 
 
 @api_view(["POST"])
+@throttle_scope("signup")
 def register_company(request):
     """Company registration — creates the company + its recruiter account."""
     data = request.data or {}
@@ -169,6 +176,7 @@ def register_company(request):
 
 
 @api_view(["POST"])
+@throttle_scope("auth")
 def login(request):
     email = (request.data.get("email") or "").strip().lower()
     password = request.data.get("password") or ""

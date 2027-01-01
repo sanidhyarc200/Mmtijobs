@@ -292,7 +292,7 @@ export default function CompanyDashboard() {
 
               {/* Logo preview + upload */}
               <div style={{ textAlign: "center", marginBottom: 18 }}>
-                <img
+                <img loading="lazy" decoding="async"
                   src={editData.profilePic || "https://via.placeholder.com/100x100.png?text=Logo"}
                   alt="preview"
                   style={{ width: 88, height: 88, borderRadius: "50%", objectFit: "cover", border: "3px solid #e5e7eb", boxShadow: "0 4px 12px rgba(0,0,0,0.1)", marginBottom: 8 }}

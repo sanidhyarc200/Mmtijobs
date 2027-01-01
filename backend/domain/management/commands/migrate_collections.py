@@ -54,21 +54,42 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(f"Migration complete: {created}"))
 
     def _seed_staff(self):
-        # The frontend login pages hardcode this exact password, so the v2
-        # staff accounts MUST match it for the dashboards to authenticate.
-        STAFF_PASSWORD = "mmtihelp@49"
+        """
+        Ensure the four staff accounts exist.
+
+        Passwords are read from env (STAFF_<ROLE>_PASSWORD, falling back to
+        STAFF_SHARED_PASSWORD) and are never hardcoded. An EXISTING account's
+        password is left untouched on every deploy unless
+        STAFF_RESET_PASSWORDS=true is set — so a rotated password survives
+        redeploys. Accounts with no configured password are skipped.
+        """
+        shared = os.environ.get("STAFF_SHARED_PASSWORD", "")
+        force_reset = os.environ.get("STAFF_RESET_PASSWORDS", "").lower() == "true"
         count = 0
-        for role, email, name, _env_var in STAFF_ACCOUNTS:
+        for role, email, name, env_var in STAFF_ACCOUNTS:
+            password = os.environ.get(env_var, "") or shared
+            account = Account.objects.filter(email__iexact=email).first()
             with transaction.atomic():
-                account, was_created = Account.objects.get_or_create(
-                    email=email, defaults={"user_type": role, "name": name}
-                )
-                account.user_type = role
-                account.name = account.name or name
-                account.set_password(STAFF_PASSWORD)
-                account.save()
-            if was_created:
-                count += 1
+                if account is None:
+                    if not password:
+                        continue  # nothing to create it with
+                    account = Account(email=email, user_type=role, name=name)
+                    account.set_password(password)
+                    account.save()
+                    count += 1
+                    continue
+                changed = []
+                if account.user_type != role:
+                    account.user_type = role
+                    changed.append("user_type")
+                if not account.name:
+                    account.name = name
+                    changed.append("name")
+                if force_reset and password:
+                    account.set_password(password)
+                    changed.append("password_hash")
+                if changed:
+                    account.save(update_fields=[*changed, "updated_at"])
         return count
 
     @transaction.atomic

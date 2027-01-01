@@ -50,7 +50,7 @@ export default function LandingPage() {
 
   // Recruiter CTA prompt (post job)
   const [showRecruiterPrompt, setShowRecruiterPrompt] = useState(false);
-  const [currentRoleAtPrompt, setCurrentRoleAtPrompt] = useState(null); // 'recruiter' | 'candidate' | null
+  const [currentRoleAtPrompt] = useState(null); // 'recruiter' | 'candidate' | null
 
   // Shared login modal
   const [showLoginModal, setShowLoginModal] = useState(false);

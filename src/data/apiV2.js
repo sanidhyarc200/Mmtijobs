@@ -7,6 +7,7 @@
 import { API_URL } from "./apiStore";
 
 const TOKEN_KEY = "v2Token";
+const REQUEST_TIMEOUT_MS = 60000;
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY) || "";
@@ -26,11 +27,28 @@ async function request(method, path, body) {
   const headers = { "Content-Type": "application/json" };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(`${API_URL}/api/v2${path}`, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  // Generous timeout: Render's free tier can take ~50s to wake up, but a
+  // request must never hang forever.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let res;
+  try {
+    res = await fetch(`${API_URL}/api/v2${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err && err.name === "AbortError") {
+      const timeoutErr = new Error("The server took too long to respond. Please try again.");
+      timeoutErr.status = 0;
+      throw timeoutErr;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data.error || `HTTP ${res.status}`);

@@ -80,8 +80,20 @@ DATABASES = {
     "default": dj_database_url.config(
         default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
         conn_max_age=600,
+        # Drop dead pooled connections (Neon closes idle ones) instead of
+        # surfacing "connection already closed" errors to users.
+        conn_health_checks=True,
     )
 }
+
+if not DEBUG and not os.environ.get("DATABASE_URL"):
+    import warnings
+
+    warnings.warn(
+        "DATABASE_URL is not set in production — falling back to SQLite on an "
+        "ephemeral disk. Data WILL be lost on the next deploy.",
+        RuntimeWarning,
+    )
 
 # SQLite chokes on concurrent writes with its defaults; WAL + a busy timeout
 # make the dev server handle parallel sync requests reliably.
@@ -121,6 +133,28 @@ REST_FRAMEWORK = {
         "rest_framework.renderers.BrowsableAPIRenderer",
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
+    # Abuse protection. Only views that opt in via `throttle_scope` are
+    # limited (ScopedRateThrottle), so normal browsing/sync is unaffected.
+    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
+    "DEFAULT_THROTTLE_RATES": {
+        "auth": os.environ.get("THROTTLE_AUTH", "20/min"),
+        "signup": os.environ.get("THROTTLE_SIGNUP", "10/min"),
+        "password_reset": os.environ.get("THROTTLE_PASSWORD_RESET", "5/min"),
+        "contact": os.environ.get("THROTTLE_CONTACT", "5/min"),
+    },
+    # None = key limits on the full X-Forwarded-For chain (per client). Set
+    # NUM_PROXIES only once the exact proxy hop count is known, otherwise all
+    # users could collapse into one shared bucket.
+    "NUM_PROXIES": int(os.environ["NUM_PROXIES"]) if os.environ.get("NUM_PROXIES") else None,
+}
+
+# Per-process in-memory cache (used by throttling). No Redis needed at the
+# current scale; swap for a shared backend when running multiple instances.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "mmtjobs",
+    }
 }
 
 # ---- Email (Brevo SMTP) ----
@@ -136,6 +170,8 @@ if BREVO_SMTP_LOGIN and BREVO_SMTP_KEY:
     EMAIL_USE_TLS = True
     EMAIL_HOST_USER = BREVO_SMTP_LOGIN
     EMAIL_HOST_PASSWORD = BREVO_SMTP_KEY
+    # Never let a slow SMTP server hang a user's request.
+    EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "10"))
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
@@ -167,3 +203,44 @@ if not DEBUG:
     SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     CSRF_TRUSTED_ORIGINS = [f"https://{h}" for h in ALLOWED_HOSTS if h not in ("localhost", "127.0.0.1")]
+
+
+# ---- Logging ----
+# One line per event on stdout (Render captures it). LOG_FORMAT=json gives
+# machine-parseable lines for log search; default is human-readable.
+LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"},
+        "json": {"()": "mmtjobs_api.logging.JsonFormatter"},
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "json" if os.environ.get("LOG_FORMAT") == "json" else "plain",
+        },
+    },
+    "root": {"handlers": ["console"], "level": LOG_LEVEL},
+    "loggers": {
+        "django": {"handlers": ["console"], "level": LOG_LEVEL, "propagate": False},
+        "django.request": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+    },
+}
+
+# ---- Error tracking (optional) ----
+# Set SENTRY_DSN to enable; without it nothing is initialised or sent.
+SENTRY_DSN = os.environ.get("SENTRY_DSN", "")
+if SENTRY_DSN:
+    try:
+        import sentry_sdk
+
+        sentry_sdk.init(
+            dsn=SENTRY_DSN,
+            environment=os.environ.get("APP_ENV", "production" if not DEBUG else "local"),
+            traces_sample_rate=float(os.environ.get("SENTRY_TRACES_SAMPLE_RATE", "0.1")),
+            send_default_pii=False,
+        )
+    except ImportError:  # sentry-sdk not installed — skip silently
+        pass

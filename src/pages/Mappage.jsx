@@ -105,7 +105,9 @@ const MapPage = () => {
     <div style={{ position: "relative", width: "100vw", textAlign: "center" }}>
       <img
         id="mp-map"
-        src="/mp.png"
+        src="/mp.webp"
+        width={2560}
+        height={1661}
         alt="Madhya Pradesh Map"
         style={{ width: "100%", height: "auto" }}
         onMouseLeave={() => setHoveredCity(null)}

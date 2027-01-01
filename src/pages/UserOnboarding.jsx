@@ -212,7 +212,7 @@ export default function UserOnboarding() {
           newErrors.profilePic = "Profile picture required";
         break;
   
-      case 2:
+      case 2: {
         if (!f.degree.trim()) newErrors.degree = "Degree is required";
         const year = parseInt(f.passout, 10);
         if (!year || year < 1990 || year > new Date().getFullYear())
@@ -221,6 +221,7 @@ export default function UserOnboarding() {
           newErrors.experience = "Enter experience in years";
         if (!f.techstack.trim()) newErrors.techstack = "Tech stack is required";
         break;
+      }
   
       case 3:
         if (!isNum(f.lastSalary)) newErrors.lastSalary = "Enter numeric value";
@@ -265,7 +266,7 @@ export default function UserOnboarding() {
           newErrors.password = "Must include a lowercase letter";
         else if (!/[0-9]/.test(f.password))
           newErrors.password = "Must include a number";
-        else if (!/[!@#$%^&*(),.?\":{}|<>]/.test(f.password))
+        else if (!/[!@#$%^&*(),.?":{}|<>]/.test(f.password))
           newErrors.password = "Must include a special character";
   
         if (f.password !== f.confirmPassword)

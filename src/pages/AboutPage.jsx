@@ -444,7 +444,7 @@ export default function AboutPage() {
       {/* SEBI / GST */}
       <div className="section" ref={(el) => (revealRefs.current[1] = el)}>
         <div className="section-img">
-          <img src="https://images.unsplash.com/photo-1591696205602-2f950c417cb9?auto=format&fit=crop&w=1600&q=80" alt="SEBI" />
+          <img loading="lazy" decoding="async" src="https://images.unsplash.com/photo-1591696205602-2f950c417cb9?auto=format&fit=crop&w=1600&q=80" alt="SEBI" />
         </div>
 
         <div className="section-content">
@@ -480,7 +480,7 @@ export default function AboutPage() {
         </div>
 
         <div className="section-img">
-          <img src="https://images.unsplash.com/photo-1556761175-4b46a572b786?auto=format&fit=crop&w=1600&q=80" alt="Certification" />
+          <img loading="lazy" decoding="async" src="https://images.unsplash.com/photo-1556761175-4b46a572b786?auto=format&fit=crop&w=1600&q=80" alt="Certification" />
         </div>
       </div>
 
@@ -501,7 +501,7 @@ export default function AboutPage() {
             },
           ].map((t, i) => (
             <div key={i} className="testimonial-card">
-              <img src={t.img} alt={t.name} />
+              <img loading="lazy" decoding="async" src={t.img} alt={t.name} />
               <h4>{t.name}</h4>
               <p>“{t.quote}”</p>
             </div>

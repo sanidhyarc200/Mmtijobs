@@ -1,10 +1,14 @@
+import logging
+
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from rest_framework import viewsets
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, throttle_scope
 from rest_framework.response import Response
 
 from . import sync
 from .models import Application, Company, Job, KeyValueEntry, Person
+
+logger = logging.getLogger(__name__)
 
 password_reset_signer = TimestampSigner(salt="mmtjobs-password-reset")
 PASSWORD_RESET_MAX_AGE = 60 * 60  # 1 hour
@@ -22,12 +26,27 @@ def health(request):
 
 
 @api_view(["GET"])
+def ready(request):
+    """Readiness: the app can reach its database (for uptime monitors)."""
+    from django.db import connection
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+    except Exception:
+        logger.exception("readiness check failed")
+        return Response({"status": "unavailable", "database": "down"}, status=503)
+    return Response({"status": "ready", "database": "ok"})
+
+
+@api_view(["GET"])
 def warm(request):
     """Keep-alive target: wakes this dyno AND the Neon database."""
     return Response({"status": "warm", "jobs": Job.objects.count()})
 
 
 @api_view(["POST"])
+@throttle_scope("contact")
 def contact_enquiry(request):
     """Contact Us / request-a-callback form → emails the MMTI team."""
     data = request.data or {}
@@ -78,14 +97,18 @@ def collection(request, key):
 
 
 @api_view(["POST"])
+@throttle_scope("password_reset")
 def password_reset_request(request):
     """Send a reset link if the email belongs to a user or company."""
     email = (request.data.get("email") or "").strip()
     if not email:
         return Response({"error": "email required"}, status=400)
 
+    from domain.models import Account
+
     known = (
-        Person.objects.filter(email__iexact=email).exists()
+        Account.objects.filter(email__iexact=email, is_active=True).exists()
+        or Person.objects.filter(email__iexact=email).exists()
         or Company.objects.filter(email__iexact=email).exists()
     )
     if known:
@@ -100,6 +123,7 @@ def password_reset_request(request):
 
 
 @api_view(["POST"])
+@throttle_scope("password_reset")
 def password_reset_confirm(request):
     token = request.data.get("token") or ""
     new_password = request.data.get("newPassword") or ""
@@ -113,28 +137,19 @@ def password_reset_confirm(request):
     except BadSignature:
         return Response({"error": "Invalid reset link."}, status=400)
 
-    updated = 0
-    for person in Person.objects.filter(email__iexact=email):
-        person.data = {**person.data, "password": new_password}
-        person.save(update_fields=["data", "updated_at"])
-        updated += 1
-    for company in Company.objects.filter(email__iexact=email):
-        company.data = {**company.data, "password": new_password}
-        company.save(update_fields=["data", "updated_at"])
-        updated += 1
+    # Login is served by the v2 API (hashed passwords), so that is the
+    # password that must change. Legacy plaintext copies are no longer
+    # written anywhere.
+    from domain.models import Account, AuthToken
 
-    # Legacy single-company key used by the login modal fallback
-    entry = KeyValueEntry.objects.filter(key="registeredCompany").first()
-    if (
-        entry
-        and isinstance(entry.value, dict)
-        and (entry.value.get("email") or "").lower() == email
-    ):
-        entry.value = {**entry.value, "password": new_password}
-        entry.save(update_fields=["value", "updated_at"])
-
-    if not updated:
+    accounts = list(Account.objects.filter(email__iexact=email, is_active=True))
+    if not accounts:
         return Response({"error": "No account found for this email."}, status=404)
+    for account in accounts:
+        account.set_password(new_password)
+        account.save(update_fields=["password_hash", "updated_at"])
+        # Sign out every existing session for this account.
+        AuthToken.objects.filter(account=account).delete()
     return Response({"ok": True})
 
 
