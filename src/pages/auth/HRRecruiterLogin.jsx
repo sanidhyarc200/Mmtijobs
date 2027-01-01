@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { staffLogin } from '../../data/staffAuth';
 import AuthShell from './AuthShell';
 
 export default function HRRecruiterLogin() {
@@ -9,30 +10,20 @@ export default function HRRecruiterLogin() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
-
-    if (email.toLowerCase() === 'sanidhyakoranne123+hrrecruiter@gmail.com' && password === 'mmtihelp@49') {
-
-    const user = {
-        id: 'hr-recruiter-1',
-        name: 'HR Recruiter',
-        email,
-        role: 'hr_recruiter',
-        userType: 'hr_recruiter',
-        loggedInAt: new Date().toISOString(),
-      };
-
-      localStorage.setItem('currentUser', JSON.stringify(user));
-      window.dispatchEvent(new Event('authChanged'));
+    // Credentials are verified by the server (hashed password) — nothing
+    // secret lives in this page's code.
+    try {
+      await staffLogin(email, password, ['hr_recruiter']);
       navigate('/hr-recruiter-dashboard');
-      return;
+    } catch (err) {
+      setError(err.message === 'invalid'
+        ? 'Recruiter access denied.'
+        : err.message);
     }
-
-    setError('Recruiter access denied.');
   };
-
   return (
     <AuthShell
       title="Recruiter Hub"

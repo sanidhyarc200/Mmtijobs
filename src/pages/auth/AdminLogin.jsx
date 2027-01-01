@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { staffLogin } from '../../data/staffAuth';
 
 export default function AdminLogin() {
   const navigate = useNavigate();
@@ -7,37 +8,20 @@ export default function AdminLogin() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
-  const handleAdminLogin = (e) => {
+  const handleAdminLogin = async (e) => {
     e.preventDefault();
     setError('');
-
-    if (
-      email.toLowerCase() === 'sanidhyakoranne123@gmail.com' &&
-      password === 'mmtihelp@49'
-    ) {
-      const adminUser = {
-        id: 'admin-1',
-        name: 'Administrator',
-        email,
-        role: 'admin',
-        userType: 'admin',
-        loggedInAt: new Date().toISOString(),
-      };
-
-      localStorage.setItem('currentUser', JSON.stringify(adminUser));
-      window.dispatchEvent(new Event('authChanged'));
-      // Grab a real server session too, so admin actions (approve, status
-      // changes) are authorized against the v2 API.
-      import('../../data/apiV2')
-        .then((m) => m.login(email, password))
-        .catch(() => {});
+    // Credentials are verified by the server (hashed password) — nothing
+    // secret lives in this page's code.
+    try {
+      await staffLogin(email, password, ['admin']);
       navigate('/admin-dashboard');
-      return;
+    } catch (err) {
+      setError(err.message === 'invalid'
+        ? 'This account does not have access to the Admin Console.'
+        : err.message);
     }
-
-    setError('This account does not have access to the Admin Console.');
   };
-
   return (
     <div className="admin-root">
       <div className="admin-card">

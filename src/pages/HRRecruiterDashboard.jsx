@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { guardStaffConsole } from "../data/staffAuth";
 
 const readJSON = (k, f) => {
   try {
@@ -12,6 +13,8 @@ const readJSON = (k, f) => {
 
 export default function HRRecruiterDashboard() {
   const navigate = useNavigate();
+  // Server-verified session: a hand-edited localStorage role is not enough.
+  useEffect(() => guardStaffConsole(['hr_recruiter'], () => navigate('/auth/hr-recruiter')), [navigate]);
 
   const [students, setStudents] = useState([]);
   const [jobs, setJobs] = useState([]);

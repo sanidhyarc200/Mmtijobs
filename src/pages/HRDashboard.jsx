@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { guardStaffConsole } from "../data/staffAuth";
 
 export default function HRDashboard() {
   const navigate = useNavigate();
+  // Server-verified session: a hand-edited localStorage role is not enough.
+  useEffect(() => guardStaffConsole(['hr'], () => navigate('/auth/hr')), [navigate]);
   const [companies, setCompanies] = useState([]);
   const [filters, setFilters] = useState({
     name: "",

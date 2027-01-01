@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { staffLogin } from '../../data/staffAuth';
 import AuthShell from './AuthShell';
 
 export default function HRLogin() {
@@ -9,29 +10,20 @@ export default function HRLogin() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
-
-    if (email.toLowerCase() === 'sanidhyakoranne123+hr@gmail.com' && password === 'mmtihelp@49') {
-    const user = {
-        id: 'hr-1',
-        name: 'HR',
-        email,
-        role: 'hr',
-        userType: 'hr',
-        loggedInAt: new Date().toISOString(),
-      };
-
-      localStorage.setItem('currentUser', JSON.stringify(user));
-      window.dispatchEvent(new Event('authChanged'));
+    // Credentials are verified by the server (hashed password) — nothing
+    // secret lives in this page's code.
+    try {
+      await staffLogin(email, password, ['hr']);
       navigate('/hr-dashboard');
-      return;
+    } catch (err) {
+      setError(err.message === 'invalid'
+        ? 'Invalid HR credentials.'
+        : err.message);
     }
-
-    setError('Invalid HR credentials.');
   };
-
   return (
     <AuthShell
       title="HR Workspace"

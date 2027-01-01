@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { staffLogin } from '../../data/staffAuth';
 import AuthShell from './AuthShell';
 
 export default function HRManagerLogin() {
@@ -9,41 +10,20 @@ export default function HRManagerLogin() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
-
-    if (email.toLowerCase() === 'sanidhyakoranne123+hrmanager@gmail.com' && password === 'mmtihelp@49') {
-    const hrManagerUser = {
-        id: 'hr-manager-1',
-        name: 'HR Manager',
-        email,
-        role: 'hr_manager',
-        userType: 'hr_manager',
-        loggedInAt: new Date().toISOString(),
-      };
-
-      localStorage.setItem('currentUser', JSON.stringify(hrManagerUser));
-      window.dispatchEvent(new Event('authChanged'));
-
-      // Real server session so approve/deactivate calls are authorized.
-      // (Token only — keep the local hrManagerUser as currentUser so the
-      // dashboard's role checks behave exactly as before.)
-      import('../../data/apiV2')
-        .then(async (m) => {
-          const cu = localStorage.getItem('currentUser');
-          await m.login(email, password).catch(() => {});
-          if (cu) localStorage.setItem('currentUser', cu);
-        })
-        .catch(() => {});
-
-      navigate('/hr-manager-dashboard'); // ✅ CORRECT
-      return;
+    // Credentials are verified by the server (hashed password) — nothing
+    // secret lives in this page's code.
+    try {
+      await staffLogin(email, password, ['hr_manager']);
+      navigate('/hr-manager-dashboard');
+    } catch (err) {
+      setError(err.message === 'invalid'
+        ? 'Access denied. HR Manager credentials required.'
+        : err.message);
     }
-
-    setError('Access denied. HR Manager credentials required.');
   };
-
   return (
     <AuthShell
       title="HR Manager Portal"

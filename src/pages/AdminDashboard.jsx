@@ -2,6 +2,7 @@
 // src/pages/AdminDashboard.jsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { guardStaffConsole } from "../data/staffAuth";
 import * as XLSX from "xlsx";
 
 /** -------------------------
@@ -156,6 +157,8 @@ function downloadExcel(data, fileName) {
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
+  // Server-verified session: a hand-edited localStorage role is not enough.
+  useEffect(() => guardStaffConsole(['admin'], () => navigate('/auth/admin')), [navigate]);
   useEffect(() => {
     const user = JSON.parse(localStorage.getItem('currentUser'));
     if (!user || user.userType !== 'admin') {
