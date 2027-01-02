@@ -4,7 +4,7 @@
 // localStorage collections (which the old sync layer keeps uploading), so
 // not-yet-migrated pages continue to work unchanged.
 
-import { API_URL } from "./apiStore";
+import { API_URL, refreshFromServer } from "./apiStore";
 
 const TOKEN_KEY = "v2Token";
 const REQUEST_TIMEOUT_MS = 60000;
@@ -100,6 +100,11 @@ export function clearSession() {
       headers: { Authorization: `Bearer ${token}` },
     }).catch(() => {});
   }
+  // Let the sync layer drop the signed-out user's private data from this
+  // browser (it re-fetches the public view when the token changes).
+  if (token) {
+    try { window.dispatchEvent(new Event("authChanged")); } catch { /* ignore */ }
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -108,17 +113,29 @@ export function clearSession() {
 
 export async function login(email, password) {
   const session = await request("POST", "/auth/login/", { email, password });
-  return { session, user: adoptSession(session) };
+  const user = adoptSession(session);
+  // Load this account's own data (applications, applicants, …) before the
+  // caller navigates, so the next screen renders complete on first paint.
+  await refreshFromServer().catch(() => false);
+  return { session, user };
 }
 
 export async function registerApplicant(payload) {
   const session = await request("POST", "/auth/register/", payload);
-  return { session, user: adoptSession(session) };
+  const user = adoptSession(session);
+  // Load this account's own data (applications, applicants, …) before the
+  // caller navigates, so the next screen renders complete on first paint.
+  await refreshFromServer().catch(() => false);
+  return { session, user };
 }
 
 export async function registerCompany(payload) {
   const session = await request("POST", "/auth/register-company/", payload);
-  return { session, user: adoptSession(session) };
+  const user = adoptSession(session);
+  // Load this account's own data (applications, applicants, …) before the
+  // caller navigates, so the next screen renders complete on first paint.
+  await refreshFromServer().catch(() => false);
+  return { session, user };
 }
 
 /* ------------------------------------------------------------------ */

@@ -16,6 +16,7 @@ urlpatterns = [
     path("contact/", views.contact_enquiry),
     path("bootstrap/", views.bootstrap),
     path("collections/<str:key>/", views.collection),
+    path("collections/<str:key>/sync/", views.collection_sync),
     path("password-reset/request/", views.password_reset_request),
     path("password-reset/confirm/", views.password_reset_confirm),
     path("", include(router.urls)),

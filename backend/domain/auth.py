@@ -20,13 +20,12 @@ class AccountTokenAuthentication(authentication.BaseAuthentication):
         parts = header.split()
         if len(parts) != 2 or parts[0].lower() != self.keyword:
             return None
-        token = (
-            AuthToken.objects.select_related("account")
-            .filter(key=parts[1])
-            .first()
-        )
+        token = AuthToken.lookup(parts[1])
         if token is None or not token.account.is_active:
             raise exceptions.AuthenticationFailed("Invalid or expired token.")
+        if token.is_expired():
+            token.delete()
+            raise exceptions.AuthenticationFailed("Session expired. Please sign in again.")
         # DRF sets request.user / request.auth from this pair
         return (token.account, token)
 

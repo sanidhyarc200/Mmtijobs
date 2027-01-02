@@ -74,13 +74,16 @@ Both platforms serve HTTPS out of the box. Render's free instance sleeps
 after ~15 min idle; the first request afterwards takes ~30–60 s, during
 which the frontend simply starts in offline mode.
 
-## Known limitations
+## Security model
 
-- **Auth is still client-side.** Passwords live inside the synced `users` /
-  `registeredCompanies` records in plain text — same model the frontend has
-  always used, now stored server-side. Do not reuse real passwords. Moving
-  to hashed server-side auth (DRF tokens) is the natural next step.
-- The sync API is unauthenticated: anyone who finds the API URL can read or
-  write collections. Acceptable for a demo/portfolio deployment; not for
-  real user data.
-- Collection PUTs replace the whole collection (last write wins).
+- Passwords are hashed server-side (Argon2) by the v2 API; login returns a
+  token (stored hashed, expires after 30 days). Staff consoles verify their
+  session with the server.
+- The sync layer (`/api/bootstrap/`, `/api/collections/…`) filters what each
+  visitor can read (public job/company listings for everyone; personal data
+  only for its owner and staff) and requires a signed-in account to write.
+  Writes are per-record, so concurrent users never overwrite each other.
+- Login, signup, password reset and contact endpoints are rate limited.
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for environment variables, staging,
+backups and rollback.

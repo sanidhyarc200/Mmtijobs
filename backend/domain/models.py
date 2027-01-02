@@ -12,6 +12,7 @@ Mirrors the rules the React frontend actually enforces:
 (Date.now()) so migrated data keeps working during the transition.
 """
 
+import hashlib
 import secrets
 
 from django.contrib.auth.hashers import check_password, make_password
@@ -45,7 +46,14 @@ class Account(models.Model):
         self.password_hash = make_password(raw)
 
     def check_password(self, raw):
-        return check_password(raw, self.password_hash)
+        # On success with an outdated hasher (e.g. PBKDF2 -> Argon2), the
+        # stored hash is transparently upgraded.
+        def _upgrade(raw_password):
+            self.set_password(raw_password)
+            if self.pk:
+                Account.objects.filter(pk=self.pk).update(password_hash=self.password_hash)
+
+        return check_password(raw, self.password_hash, setter=_upgrade)
 
     def __str__(self):
         return f"{self.email} ({self.user_type})"
@@ -61,11 +69,34 @@ class AuthToken(models.Model):
         Account, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
 
+    # Only a SHA-256 digest of the token is stored; the raw value exists
+    # only in the user's browser. A leaked database row can't be replayed.
+    @staticmethod
+    def digest(raw):
+        return hashlib.sha256(str(raw).encode()).hexdigest()
+
     @classmethod
     def issue(cls, account, impersonated_by=None):
-        return cls.objects.create(
-            key=secrets.token_hex(32), account=account, impersonated_by=impersonated_by
+        raw = secrets.token_hex(32)
+        token = cls.objects.create(
+            key=cls.digest(raw), account=account, impersonated_by=impersonated_by
         )
+        token.raw_key = raw  # returned to the client once, never stored
+        return token
+
+    @classmethod
+    def lookup(cls, raw):
+        """Find a token by the raw value the browser sends."""
+        return cls.objects.select_related("account").filter(key=cls.digest(raw)).first()
+
+    def is_expired(self):
+        from datetime import timedelta
+
+        from django.conf import settings
+        from django.utils import timezone
+
+        ttl = timedelta(days=getattr(settings, "AUTH_TOKEN_TTL_DAYS", 30))
+        return self.created_at < timezone.now() - ttl
 
     def __str__(self):
         return f"token for {self.account.email}"

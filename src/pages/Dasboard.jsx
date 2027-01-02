@@ -1,6 +1,7 @@
 // src/pages/Dashboard.jsx
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "../components/toast";
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -334,7 +335,7 @@ function EditProfileModal({ user, onClose, onSave }) {
 
   const handleSubmit = () => {
     if (!form.firstName || !form.email) {
-      alert("Name & Email are required!");
+      toast("Name & Email are required!", "error");
       return;
     }
     onSave(form);

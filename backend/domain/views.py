@@ -54,10 +54,35 @@ def _error(msg, code=http.HTTP_400_BAD_REQUEST):
     return Response({"error": msg}, status=code)
 
 
+MAX_LIST = 2000  # hard ceiling even when the caller doesn't paginate
+
+
+def _list_response(request, qs, serializer_cls):
+    """
+    Backward-compatible pagination. Without ?limit the response is the same
+    plain array as before (capped at MAX_LIST). With ?limit=N[&offset=M] it
+    is {"count", "results", "next_offset"}.
+    """
+    limit = request.query_params.get("limit")
+    if limit is None:
+        return Response(serializer_cls(qs[:MAX_LIST], many=True).data)
+    try:
+        limit = max(1, min(int(limit), 200))
+        offset = max(0, int(request.query_params.get("offset", 0)))
+    except ValueError:
+        return _error("limit and offset must be integers.")
+    total = qs.count()
+    page = qs[offset : offset + limit]
+    next_offset = offset + limit if offset + limit < total else None
+    return Response(
+        {"count": total, "results": serializer_cls(page, many=True).data, "next_offset": next_offset}
+    )
+
+
 def _issue_session(account, impersonated_by=None):
     token = AuthToken.issue(account, impersonated_by=impersonated_by)
     payload = {
-        "token": token.key,
+        "token": token.raw_key,
         "user": AccountSerializer(account).data,
     }
     if impersonated_by:
@@ -108,9 +133,9 @@ def register(request):
     account.save()
 
     try:
-        from core.emails import notify_admin_new_applicant
+        from core.emails import notify_admin_new_applicant, send_in_background
 
-        notify_admin_new_applicant(name, email, contact)
+        send_in_background(notify_admin_new_applicant, name, email, contact)
     except Exception:
         pass  # notification failures must never block signup
 
@@ -166,9 +191,9 @@ def register_company(request):
         )
 
     try:
-        from core.emails import notify_admin_new_company
+        from core.emails import notify_admin_new_company, send_in_background
 
-        notify_admin_new_company(name, email, contact, data.get("city", ""))
+        send_in_background(notify_admin_new_company, name, email, contact, data.get("city", ""))
     except Exception:
         pass  # notification failures must never block registration
 
@@ -245,7 +270,7 @@ def jobs(request):
             # Public / applicant view: only live jobs
             today = timezone.localdate()
             qs = qs.filter(status="active").exclude(active_until__lt=today)
-        return Response(JobSerializer(qs, many=True).data)
+        return _list_response(request, qs, JobSerializer)
 
     # POST — recruiters only; new jobs always start pending (admin approves)
     if getattr(request.user, "user_type", None) != "recruiter":
@@ -312,6 +337,9 @@ def job_set_status(request, pk):
     job.status = new_status
     job.status_changed_at = timezone.now()
     job.save(update_fields=["status", "status_changed_at", "updated_at"])
+    from core.mirror import mirror_job_status
+
+    mirror_job_status(job)
     return Response(JobSerializer(_job_qs().get(pk=pk)).data)
 
 
@@ -331,11 +359,24 @@ def apply(request, pk):
         job=job, applicant=request.user
     )
     if created:
-        # Reuse the existing branded notification pipeline
-        from core.emails import send_application_notification
+        from core.mirror import mirror_application
 
-        send_application_notification(
-            {"jobId": job.client_id, "userId": request.user.client_id, "jobTitle": job.title}
+        mirror_application(job, request.user)
+
+        # The single place an application email is sent from (the legacy
+        # sync path no longer sends one, so companies get exactly one).
+        from core.emails import send_application_notification, send_in_background
+
+        send_in_background(
+            send_application_notification,
+            {
+                "jobId": job.client_id,
+                "userId": request.user.client_id,
+                "jobTitle": job.title,
+                "applicantName": request.user.name,
+                "applicantEmail": request.user.email,
+                "applicantContact": request.user.contact,
+            },
         )
     return Response(
         ApplicationSerializer(application).data,
@@ -348,8 +389,8 @@ def apply(request, pk):
 def my_applications(request):
     qs = JobApplication.objects.filter(applicant=request.user).select_related(
         "job", "job__company"
-    )
-    return Response(ApplicationSerializer(qs, many=True).data)
+    ).order_by("-applied_at")
+    return _list_response(request, qs, ApplicationSerializer)
 
 
 @api_view(["GET"])
@@ -360,8 +401,8 @@ def job_applications(request, pk):
         return _error("Job not found.", http.HTTP_404_NOT_FOUND)
     if not _can_manage(job, request.user):
         return _error("You don't manage this job.", http.HTTP_403_FORBIDDEN)
-    qs = job.applications.select_related("applicant", "job", "job__company")
-    return Response(ApplicationSerializer(qs, many=True).data)
+    qs = job.applications.select_related("applicant", "job", "job__company").order_by("-applied_at")
+    return _list_response(request, qs, ApplicationSerializer)
 
 
 @api_view(["PATCH"])
@@ -385,9 +426,8 @@ def application_detail(request, pk):
 @api_view(["GET"])
 @_auth(IsAdmin)
 def companies(request):
-    return Response(
-        CompanySerializer(CompanyProfile.objects.select_related("owner"), many=True).data
-    )
+    qs = CompanyProfile.objects.select_related("owner").order_by("-created_at")
+    return _list_response(request, qs, CompanySerializer)
 
 
 @api_view(["PUT"])
@@ -407,8 +447,8 @@ def company_detail(request, pk):
 @api_view(["GET"])
 @_auth(IsAdmin)
 def applicants_list(request):
-    qs = Account.objects.filter(user_type="applicant")
-    return Response(AccountSerializer(qs, many=True).data)
+    qs = Account.objects.filter(user_type="applicant").order_by("-created_at")
+    return _list_response(request, qs, AccountSerializer)
 
 
 @api_view(["POST"])

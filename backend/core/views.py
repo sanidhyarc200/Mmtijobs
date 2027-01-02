@@ -2,10 +2,12 @@ import logging
 
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from rest_framework import viewsets
-from rest_framework.decorators import api_view, throttle_scope
+from rest_framework.decorators import api_view, authentication_classes, permission_classes, throttle_scope
 from rest_framework.response import Response
 
-from . import sync
+from domain.auth import AccountTokenAuthentication, IsStaff
+
+from . import access, sync
 from .models import Application, Company, Job, KeyValueEntry, Person
 
 logger = logging.getLogger(__name__)
@@ -63,35 +65,79 @@ def contact_enquiry(request):
 
 
 @api_view(["GET"])
+@authentication_classes([access.OptionalAccountTokenAuthentication])
 def bootstrap(request):
-    """Everything the frontend needs to hydrate localStorage in one call."""
-    return Response(sync.full_snapshot())
+    """Everything the frontend needs to hydrate localStorage — filtered to
+    what this visitor may see (public listings for everyone; personal data
+    only for its owner and staff)."""
+    return Response(sync.full_snapshot(access.identity_for(request)))
+
+
+def _require_account(request):
+    ident = access.identity_for(request)
+    if not ident.is_authenticated:
+        return ident, Response({"error": "Sign in to save changes."}, status=401)
+    return ident, None
 
 
 @api_view(["GET", "PUT"])
+@authentication_classes([access.OptionalAccountTokenAuthentication])
 def collection(request, key):
     """
-    GET  /api/collections/<key>/  -> current value
-    PUT  /api/collections/<key>/  -> replace value with request body
+    GET  /api/collections/<key>/  -> this visitor's view of the collection
+    PUT  /api/collections/<key>/  -> legacy full-array save. Kept for
+         browsers still running an older build: records are upserted under
+         the access rules, and nothing is ever deleted through this path.
     """
     if key not in sync.SYNCABLE_KEYS:
         return Response({"error": f"unknown collection '{key}'"}, status=404)
 
+    ident = access.identity_for(request)
     if request.method == "GET":
         if key in sync.COLLECTIONS:
-            return Response(sync.collection_payload(key))
+            return Response(sync.collection_payload(key, ident))
         entry = sync.KeyValueEntry.objects.filter(key=key).first()
-        value = entry.value if entry else None
-        if key == "registeredCompany":
-            value = sync._redact(value)
-        return Response(value)
+        return Response(sync.kv_payload(key, entry.value if entry else None, ident))
 
+    ident, denied = _require_account(request)
+    if denied:
+        return denied
     try:
         if key in sync.COLLECTIONS:
-            count = sync.replace_collection(key, request.data)
-            return Response({"ok": True, "count": count})
-        sync.set_kv(key, request.data)
-        return Response({"ok": True})
+            stats = sync.apply_changes(key, request.data, [], ident, allow_delete=False)
+            return Response({"ok": True, **stats})
+        stored = sync.set_kv_scoped(key, request.data, ident)
+        return Response({"ok": stored}, status=200 if stored else 403)
+    except ValueError as exc:
+        return Response({"error": str(exc)}, status=400)
+
+
+@api_view(["POST"])
+@authentication_classes([access.OptionalAccountTokenAuthentication])
+def collection_sync(request, key):
+    """
+    POST /api/collections/<key>/sync/
+      collections: {"upsert": [records], "delete": [record keys]}
+      key-values:  {"value": <new value>}
+    Only the records that changed are sent, so concurrent writers never
+    overwrite each other.
+    """
+    if key not in sync.SYNCABLE_KEYS:
+        return Response({"error": f"unknown collection '{key}'"}, status=404)
+    ident, denied = _require_account(request)
+    if denied:
+        return denied
+    body = request.data if isinstance(request.data, dict) else {}
+    try:
+        if key in sync.COLLECTIONS:
+            stats = sync.apply_changes(
+                key, body.get("upsert") or [], body.get("delete") or [], ident
+            )
+            return Response({"ok": True, **stats})
+        stored = sync.set_kv_scoped(key, body.get("value"), ident)
+        return Response({"ok": stored}, status=200 if stored else 403)
+    except sync.SyncRejected as exc:
+        return Response({"error": str(exc)}, status=409)
     except ValueError as exc:
         return Response({"error": str(exc)}, status=400)
 
@@ -154,20 +200,28 @@ def password_reset_confirm(request):
 
 
 class PersonViewSet(viewsets.ReadOnlyModelViewSet):
+    authentication_classes = [AccountTokenAuthentication]
+    permission_classes = [IsStaff]
     queryset = Person.objects.all()
     serializer_class = PersonSerializer
 
 
 class CompanyViewSet(viewsets.ReadOnlyModelViewSet):
+    authentication_classes = [AccountTokenAuthentication]
+    permission_classes = [IsStaff]
     queryset = Company.objects.all()
     serializer_class = CompanySerializer
 
 
 class JobViewSet(viewsets.ReadOnlyModelViewSet):
+    authentication_classes = [AccountTokenAuthentication]
+    permission_classes = [IsStaff]
     queryset = Job.objects.all()
     serializer_class = JobSerializer
 
 
 class ApplicationViewSet(viewsets.ReadOnlyModelViewSet):
+    authentication_classes = [AccountTokenAuthentication]
+    permission_classes = [IsStaff]
     queryset = Application.objects.all()
     serializer_class = ApplicationSerializer

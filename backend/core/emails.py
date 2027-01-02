@@ -77,6 +77,27 @@ def _branded_html(title, intro, content_html, cta_label=None, cta_url=None):
 </html>"""
 
 
+def send_in_background(fn, *args, **kwargs):
+    """Run an email-sending function after the current DB transaction
+    commits, on a background thread, so the user's request returns
+    immediately. Failures are logged, never raised."""
+    import threading
+
+    from django.db import transaction
+
+    def _run():
+        from django.db import connections
+
+        try:
+            fn(*args, **kwargs)
+        except Exception:
+            logger.exception("background email %s failed", getattr(fn, "__name__", fn))
+        finally:
+            connections.close_all()  # this thread's own DB connections
+
+    transaction.on_commit(lambda: threading.Thread(target=_run, daemon=True).start())
+
+
 def _send(subject, to_email, text_body, html_body):
     try:
         msg = EmailMultiAlternatives(
@@ -107,9 +128,14 @@ def send_application_notification(app_record):
 
     applicant = Person.objects.filter(client_id=app_record.get("userId")).first()
     a = applicant.data if applicant else {}
-    name = a.get("name") or f"{a.get('firstName', '')} {a.get('lastName', '')}".strip() or "A candidate"
-    email = a.get("email") or "not provided"
-    contact = a.get("contact") or a.get("phone") or "not provided"
+    name = (
+        app_record.get("applicantName")
+        or a.get("name")
+        or f"{a.get('firstName', '')} {a.get('lastName', '')}".strip()
+        or "A candidate"
+    )
+    email = app_record.get("applicantEmail") or a.get("email") or "not provided"
+    contact = app_record.get("applicantContact") or a.get("contact") or a.get("phone") or "not provided"
     job_title = job.title or app_record.get("jobTitle") or "your job posting"
 
     subject = f"New application: {job_title}"

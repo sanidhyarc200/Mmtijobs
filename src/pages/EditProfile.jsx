@@ -1,6 +1,7 @@
 // src/pages/EditProfile.jsx
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "../components/toast";
 
 export default function EditProfile() {
   const navigate = useNavigate();
@@ -48,7 +49,7 @@ export default function EditProfile() {
     e.preventDefault();
     const error = validateForm();
     if (error) {
-      alert(error);
+      toast(error, "error");
       return;
     }
 
@@ -63,7 +64,7 @@ export default function EditProfile() {
     localStorage.setItem("users", JSON.stringify(users));
     localStorage.setItem("currentUser", JSON.stringify(currentUser));
 
-    alert("Profile updated successfully!");
+    toast("Profile updated successfully!");
     navigate("/dashboard");
   };
 

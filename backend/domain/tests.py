@@ -37,7 +37,7 @@ class ApiTestCase(TestCase):
     def auth(self, account):
         token = AuthToken.issue(account)
         client = APIClient()
-        client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.key}")
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.raw_key}")
         return client
 
     def make_company(self, email="owner@acme.test", name="Acme"):
@@ -267,3 +267,48 @@ class PurgeCompanyTests(TestCase):
         self.assertEqual(list(CompanyProfile.objects.values_list("name", flat=True)), ["Keep Co"])
         self.assertFalse(Account.objects.filter(email="info@itechlife.test").exists())
         self.assertEqual(JobPost.objects.count(), 0)
+
+
+class TokenSecurityTests(ApiTestCase):
+    def test_token_stored_hashed_and_digest_not_replayable(self):
+        account = make_account("tok@x.test")
+        token = AuthToken.issue(account)
+        self.assertNotEqual(token.key, token.raw_key)
+        ok = APIClient()
+        ok.credentials(HTTP_AUTHORIZATION=f"Bearer {token.raw_key}")
+        self.assertEqual(ok.get("/api/v2/auth/me/").status_code, 200)
+        stolen = APIClient()
+        stolen.credentials(HTTP_AUTHORIZATION=f"Bearer {token.key}")  # DB value
+        self.assertIn(stolen.get("/api/v2/auth/me/").status_code, (401, 403))
+
+    def test_expired_token_rejected(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        account = make_account("old@x.test")
+        token = AuthToken.issue(account)
+        AuthToken.objects.filter(pk=token.pk).update(created_at=timezone.now() - timedelta(days=31))
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.raw_key}")
+        self.assertIn(client.get("/api/v2/auth/me/").status_code, (401, 403))
+        self.assertFalse(AuthToken.objects.filter(pk=token.pk).exists())
+
+    def test_password_hash_upgrades_to_argon2_on_login(self):
+        from django.contrib.auth.hashers import make_password
+
+        account = make_account("up@x.test")
+        Account.objects.filter(pk=account.pk).update(password_hash=make_password(PW, hasher="pbkdf2_sha256"))
+        self.client.post("/api/v2/auth/login/", {"email": "up@x.test", "password": PW}, format="json")
+        self.assertTrue(Account.objects.get(pk=account.pk).password_hash.startswith("argon2"))
+
+
+class PaginationTests(ApiTestCase):
+    def test_plain_array_by_default_and_envelope_with_limit(self):
+        owner, company = self.make_company()
+        for i in range(5):
+            JobPost.objects.create(company=company, title=f"J{i}", status="active")
+        self.assertEqual(len(self.client.get("/api/v2/jobs/").json()), 5)
+        page = self.client.get("/api/v2/jobs/?limit=2&offset=2").json()
+        self.assertEqual((page["count"], len(page["results"]), page["next_offset"]), (5, 2, 4))
+        self.assertIsNone(self.client.get("/api/v2/jobs/?limit=2&offset=4").json()["next_offset"])

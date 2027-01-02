@@ -1,0 +1,56 @@
+# Nightly encrypted Postgres backup.
+#
+# Setup (repo → Settings → Secrets and variables → Actions):
+#   BACKUP_DATABASE_URL  — the Neon connection string (same as Render's DATABASE_URL)
+#   BACKUP_PASSPHRASE    — a long random passphrase; store it somewhere safe
+# Until both secrets exist this workflow does nothing.
+#
+# The dump is encrypted BEFORE upload, so the artifact is useless without the
+# passphrase even though it is attached to this repository.
+# Restore:
+#   gpg --decrypt mmtijobs-YYYY-MM-DD.dump.gpg > db.dump
+#   pg_restore --clean --no-owner -d "<target database url>" db.dump
+name: Nightly DB backup
+
+on:
+  schedule:
+    - cron: "30 21 * * *"   # 03:00 IST
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      DB_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check configuration
+        id: cfg
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$PASSPHRASE" ]; then
+            echo "Backup secrets not configured — skipping."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Dump and encrypt
+        if: steps.cfg.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          file="mmtijobs-$(date -u +%F).dump"
+          docker run --rm -e DB_URL postgres:17 \
+            sh -c 'pg_dump --format=custom --no-owner "$DB_URL"' > "$file"
+          test -s "$file"
+          echo "$PASSPHRASE" | gpg --batch --yes --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 -o "$file.gpg" "$file"
+          rm -f "$file"
+          ls -la "$file.gpg"
+
+      - name: Upload encrypted backup
+        if: steps.cfg.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup
+          path: "*.dump.gpg"
+          retention-days: 30

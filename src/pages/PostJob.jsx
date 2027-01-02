@@ -1,6 +1,7 @@
 // src/pages/PostJob.jsx
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { toast } from "../components/toast";
 
 // =========================
 // JOB TITLES MASTER LIST (MP/India + global)
@@ -517,7 +518,7 @@ export default function PostJob() {
       // UPDATE existing job — preserve id, createdAt, status, postedBy
       const idx = existing.findIndex((j) => String(j.id) === String(editId));
       if (idx === -1) {
-        alert("Job not found.");
+        toast("Job not found.", "error");
         return;
       }
       existing[idx] = {

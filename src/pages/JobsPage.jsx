@@ -1,6 +1,7 @@
 // src/pages/JobsPage.jsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "../components/toast";
 
 /* ----------------------
   Constants (titles + fallback)
@@ -261,7 +262,7 @@ export default function JobsPage() {
   
     try {
       await navigator.clipboard.writeText(url);
-      alert("Job link copied to clipboard 🔗");
+      toast("Job link copied to clipboard 🔗");
     } catch (err) {
       console.error("Copy failed", err);
       prompt("Copy this link:", url);

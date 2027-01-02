@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { guardStaffConsole } from "../data/staffAuth";
-import * as XLSX from "xlsx";
+import { toast } from "../components/toast";
 
 /** -------------------------
  *  LocalStorage helpers
@@ -142,17 +142,24 @@ const StableFilterBar = React.memo(function StableFilterBar({ children }) {
   );
 });
 
-function downloadExcel(data, fileName) {
+// The spreadsheet library (~400 kB) is only fetched when an export is
+// actually requested. It is used to WRITE files only — never to parse
+// uploaded spreadsheets.
+async function downloadExcel(data, fileName) {
   if (!data || !data.length) {
-    alert("No data available to download");
+    toast("No data available to download", "error");
     return;
   }
-
-  const worksheet = XLSX.utils.json_to_sheet(data);
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, "Data");
-
-  XLSX.writeFile(workbook, `${fileName}.xlsx`);
+  try {
+    const XLSX = await import("xlsx");
+    const worksheet = XLSX.utils.json_to_sheet(data);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Data");
+    XLSX.writeFile(workbook, `${fileName}.xlsx`);
+  } catch (err) {
+    console.error("Excel export failed:", err);
+    toast("Could not create the Excel file. Please try again.", "error");
+  }
 }
 
 export default function AdminDashboard() {
@@ -425,7 +432,7 @@ export default function AdminDashboard() {
     setJobs(list);
     saveJobs(list);
     pushStatusToServer(list[index], "active");
-    alert(`✅ Job "${list[index].title}" approved!`);
+    toast(`✅ Job "${list[index].title}" approved!`);
   }
 
   function handleEditSave() {
